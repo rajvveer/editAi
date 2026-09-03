@@ -101,3 +101,18 @@ impl ImageEditProvider for OpenAiProvider {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_the_first_returned_image() {
+        let response = ImageResponse {
+            data: vec![ImageData {
+                b64_json: STANDARD.encode(b"image-bytes"),
+            }],
+        };
+        assert_eq!(OpenAiProvider::decode(response).unwrap(), b"image-bytes");
+    }
+}
