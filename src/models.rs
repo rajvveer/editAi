@@ -26,10 +26,24 @@ pub enum JobStatus {
     Cancelled,
 }
 
+#[derive(Clone, Serialize)]
+pub struct Project {
+    pub id: Uuid,
+    pub title: String,
+    pub preview_url: String,
+    pub created_at: u64,
+}
+
 #[derive(Deserialize)]
 pub struct CreateEdit {
     pub source_url: String,
     pub prompt: String,
+}
+
+#[derive(Deserialize)]
+pub struct CreateProject {
+    pub title: Option<String>,
+    pub preview_url: String,
 }
 
 pub fn now() -> u64 {
