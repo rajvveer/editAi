@@ -1,4 +1,5 @@
 mod demo;
+mod webhook;
 
 use std::path::Path;
 
@@ -6,6 +7,7 @@ use anyhow::Result;
 use async_trait::async_trait;
 
 pub use demo::DemoProvider;
+pub use webhook::WebhookProvider;
 
 #[async_trait]
 pub trait ImageEditProvider: Send + Sync {
