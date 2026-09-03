@@ -20,3 +20,15 @@ pub fn safe_file_name(url: &str) -> Result<&str, ApiError> {
     }
     Ok(name)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_cannot_escape_the_upload_directory() {
+        assert!(safe_file_name("/files/photo.png").is_ok());
+        assert!(safe_file_name("/files/../secret.png").is_err());
+        assert!(safe_file_name("https://example.com/photo.png").is_err());
+    }
+}
