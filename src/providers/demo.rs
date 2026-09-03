@@ -65,3 +65,22 @@ impl ImageEditProvider for DemoProvider {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prompts_route_to_the_smallest_matching_demo_edit() {
+        assert_eq!(edit_mode("make this black and white"), EditMode::Monochrome);
+        assert_eq!(
+            edit_mode("make this product photo professional"),
+            EditMode::Enhance
+        );
+        assert_eq!(
+            edit_mode("cinematic lighting at night"),
+            EditMode::Cinematic
+        );
+        assert_eq!(edit_mode("change the shirt"), EditMode::Standard);
+    }
+}
