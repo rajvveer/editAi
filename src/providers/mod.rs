@@ -1,7 +1,11 @@
+mod demo;
+
 use std::path::Path;
 
 use anyhow::Result;
 use async_trait::async_trait;
+
+pub use demo::DemoProvider;
 
 #[async_trait]
 pub trait ImageEditProvider: Send + Sync {
