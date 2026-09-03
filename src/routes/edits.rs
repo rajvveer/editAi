@@ -59,6 +59,20 @@ pub async fn get(
     Ok(success(StatusCode::OK, job))
 }
 
+pub async fn cancel(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<Uuid>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    let mut jobs = state.jobs.write().await;
+    let job = jobs
+        .get_mut(&id)
+        .ok_or_else(|| ApiError::not_found("That edit no longer exists."))?;
+    if !matches!(job.status, JobStatus::Completed | JobStatus::Failed) {
+        job.status = JobStatus::Cancelled;
+    }
+    Ok(success(StatusCode::OK, job.clone()))
+}
+
 async fn run_job(state: AppState, id: Uuid, source: PathBuf) {
     if set_status(&state, id, JobStatus::Preparing).await.is_none() {
         return;
