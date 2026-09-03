@@ -52,6 +52,12 @@ pub async fn upload(
     let decoded = image::load_from_memory_with_format(&bytes, format).map_err(|_| {
         ApiError::bad_request("INVALID_IMAGE", "That file is not a readable image.")
     })?;
+    if decoded.width() > 12_000 || decoded.height() > 12_000 {
+        return Err(ApiError::bad_request(
+            "IMAGE_TOO_LARGE",
+            "Image dimensions cannot exceed 12000 × 12000.",
+        ));
+    }
     let name = format!("{}.{}", Uuid::new_v4(), extension);
     fs::write(state.data_dir.join(&name), bytes)
         .await
