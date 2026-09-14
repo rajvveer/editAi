@@ -29,7 +29,9 @@ impl OpenAiProvider {
     pub fn new(api_key: String, model: String) -> Self {
         Self {
             client: reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(10))
                 .timeout(Duration::from_secs(240))
+                .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .expect("valid HTTP client configuration"),
             api_key,
@@ -54,7 +56,14 @@ impl ImageEditProvider for OpenAiProvider {
         "openai"
     }
 
-    async fn edit(&self, source: &Path, prompt: &str, output: &Path) -> Result<()> {
+    async fn edit(
+        &self,
+        source: &Path,
+        reference: Option<&Path>,
+        prompt: &str,
+        options: &crate::models::EditOptions,
+        output: &Path,
+    ) -> Result<()> {
         let bytes = fs::read(source).await.context("read OpenAI input")?;
         let format = image::guess_format(&bytes).context("detect OpenAI input format")?;
         let (file_name, mime) = match format {
@@ -62,18 +71,42 @@ impl ImageEditProvider for OpenAiProvider {
             image::ImageFormat::WebP => ("source.webp", "image/webp"),
             _ => ("source.png", "image/png"),
         };
-        let instruction = format!(
-            "{prompt}\n\nPreserve the subject's identity, composition, camera angle, and all unrelated regions unless the request explicitly changes them. Produce a photorealistic, clean result without adding text or logos unless requested."
+        let mut instruction = format!(
+            "Edit image 1: {prompt}\nKeep the original composition, camera angle, style, and all unrelated details unless the request changes them."
         );
-        let form = Form::new()
+        if options.preserve_identity {
+            instruction.push_str(" Preserve each person's facial identity, age, skin tone, and natural texture unless explicitly requested otherwise.");
+        }
+        if reference.is_some() {
+            instruction.push_str(" Image 2 is a visual reference only for the requested change. Return the edited image 1 with its original framing.");
+        }
+        if let Some(region) = options.region {
+            instruction.push_str(&format!(" Apply the change within the rectangle from ({:.1}%, {:.1}%) to ({:.1}%, {:.1}%), measured from the top-left. Keep the entire image aligned with image 1.", region.left * 100.0, region.top * 100.0, region.right * 100.0, region.bottom * 100.0));
+        }
+        let mut form = Form::new()
             .text("model", self.model.clone())
             .text("prompt", instruction)
-            .text("quality", "medium")
+            .text(
+                "quality",
+                match options.quality {
+                    crate::models::EditQuality::Quick => "low",
+                    crate::models::EditQuality::Standard => "medium",
+                    crate::models::EditQuality::Detail => "high",
+                },
+            )
             .part(
                 "image[]",
                 Part::bytes(bytes).file_name(file_name).mime_str(mime)?,
             );
-        let response = self
+        if let Some(reference) = reference {
+            form = form.part(
+                "image[]",
+                Part::bytes(fs::read(reference).await?)
+                    .file_name("reference.png")
+                    .mime_str("image/png")?,
+            );
+        }
+        let mut response = self
             .client
             .post("https://api.openai.com/v1/images/edits")
             .bearer_auth(&self.api_key)
@@ -83,18 +116,23 @@ impl ImageEditProvider for OpenAiProvider {
             .context("call OpenAI image edit")?;
         let status = response.status();
         if !status.is_success() {
-            let body = response.text().await.unwrap_or_default();
-            bail!(
-                "OpenAI image edit failed ({status}): {}",
-                body.chars().take(500).collect::<String>()
-            );
+            bail!("OpenAI image edit failed ({status})");
         }
-        let payload = response
-            .json::<ImageResponse>()
-            .await
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.context("read OpenAI response")? {
+            anyhow::ensure!(
+                body.len() + chunk.len() <= 30 * 1024 * 1024,
+                "OpenAI response exceeds image size limit"
+            );
+            body.extend_from_slice(&chunk);
+        }
+        let payload = serde_json::from_slice::<ImageResponse>(&body)
             .context("parse OpenAI image response")?;
         let result = Self::decode(payload)?;
-        image::load_from_memory(&result).context("OpenAI returned an invalid image")?;
+        anyhow::ensure!(
+            result.len() <= crate::storage::MAX_IMAGE_BYTES,
+            "OpenAI output exceeds image size limit"
+        );
         fs::write(output, result)
             .await
             .context("store OpenAI output")?;

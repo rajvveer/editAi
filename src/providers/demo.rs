@@ -44,7 +44,14 @@ impl ImageEditProvider for DemoProvider {
         "demo"
     }
 
-    async fn edit(&self, source: &Path, prompt: &str, output: &Path) -> Result<()> {
+    async fn edit(
+        &self,
+        source: &Path,
+        _reference: Option<&Path>,
+        prompt: &str,
+        _options: &crate::models::EditOptions,
+        output: &Path,
+    ) -> Result<()> {
         let source = source.to_owned();
         let output = output.to_owned();
         let mode = edit_mode(prompt);
